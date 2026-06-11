@@ -1,9 +1,9 @@
-## 任务：审查代码
+## 任务：审查代码 (轮次 R{round_number})
 
 ### 必须读
 1. shared/CONTEXT.md — 任务描述
 2. shared/workspace/ — 代码文件
-3. shared/output/codex-r{N}.md — Codex 的实现报告
+3. shared/output/codex-r{round_number}.md — Codex 的实现报告
 
 ### 禁止读
 - 不要读 Codex 的内部思考过程

@@ -125,7 +125,7 @@ def analyze_task(task_description):
     indicators = {
         "simple": ["typo", "错别字", "rename", "重命名", "comment", "注释", "readme", "版本号"],
         "complex": ["分布式", "微服务", "microservice", "security", "安全", "多模块", "系统架构", "数据库设计", "重构整个"],
-        "needs_design": ["架构", "重构", "refactor", "新模块", "数据库", "API", "authentication"],
+        "needs_design": ["架构", "重构", "refactor", "新模块", "数据库", "API", "authentication", "authorization", "认证", "授权", "登录", "权限", "缓存", "队列", "微服务"],
     }
 
     task_lower = task_description.lower()
@@ -207,6 +207,21 @@ def load_decision() -> dict:
     return {}
 
 
+def validate_review(review: dict) -> dict:
+    """验证 review JSON schema，返回标准化的 review"""
+    required_fields = {
+        "p0_count": 0,
+        "p1_count": 0,
+        "p2_count": 0,
+        "can_merge": True,
+        "issues": []
+    }
+    for field, default in required_fields.items():
+        if field not in review:
+            review[field] = default
+    return review
+
+
 def format_review_for_context(review: dict) -> str:
     """格式化审查结果为上下文文本"""
     # 兼容两种 schema：
@@ -259,6 +274,12 @@ def generate_codex_fix_task(review: dict, round_num: int) -> str:
         context_from_previous_round=context,
         round_number=round_num,
     )
+
+
+def generate_review_task(decision: dict, round_num: int) -> str:
+    """P1-2: 生成 Claude 审查任务描述（从 claude-review-task.md 模板读取）"""
+    template = (TEMPLATES / "claude-review-task.md").read_text(encoding="utf-8")
+    return template.replace("{round_number}", str(round_num))
 
 
 def cmd_analyze(task_description):
@@ -332,12 +353,25 @@ def cmd_next_action(round_num, review_file=None):
                 "label": "collab-claude-design",
             }
         else:
-            result = {
-                "action": "spawn",
-                "agent": "codex-mimo",
-                "task": generate_codex_task(decision, round_num),
-                "label": f"collab-codex-r{round_num}",
-            }
+            # P1-1: turn-based 模式根据 phase 决定 spawn 谁
+            phase = state.get("phase", "codex")
+            if phase == "codex":
+                result = {
+                    "action": "spawn",
+                    "agent": "codex-mimo",
+                    "task": generate_codex_task(decision, round_num),
+                    "label": f"collab-codex-r{round_num}",
+                }
+            else:
+                # phase == "claude"，从 claude 审查开始（异常恢复场景）
+                result = {
+                    "action": "spawn",
+                    "agent": "claude-code",
+                    "task": generate_review_task(decision, round_num),
+                    "label": f"collab-claude-r{round_num}",
+                }
+                state["phase"] = "codex"
+                save_state(state)
         print(json.dumps(result, ensure_ascii=False, indent=2))
         return result
 
@@ -355,6 +389,8 @@ def cmd_next_action(round_num, review_file=None):
     except (json.JSONDecodeError, Exception) as e:
         logger.warning(f"⚠️ review 文件解析失败: {e}，使用默认值")
         review = {"p0_count": 0, "p1_count": 0, "p2_count": 0, "can_merge": True, "issues": []}
+
+    review = validate_review(review)
 
     # P0-2: 使用状态机 should_continue 决策
     sm = CollabStateMachine.from_dict(state)
@@ -378,6 +414,29 @@ def cmd_next_action(round_num, review_file=None):
             "task": generate_codex_fix_task(review, round_num),
             "label": f"collab-codex-r{round_num + 1}",
         }
+    elif mode == "turn-based":
+        # P1-1: turn-based 模式根据 phase 决定 spawn 谁
+        phase = state.get("phase", "codex")
+        if phase == "codex":
+            # Codex 完成后，下一步是 Claude 审查
+            result = {
+                "action": "spawn",
+                "agent": "claude-code",
+                "task": generate_review_task(decision, round_num),
+                "label": f"collab-claude-r{round_num}",
+            }
+            state["phase"] = "claude"
+            save_state(state)
+        else:
+            # Claude 审查完成后，下一步是 Codex 修复
+            result = {
+                "action": "spawn",
+                "agent": "codex-mimo",
+                "task": generate_codex_task(decision, round_num, review),
+                "label": f"collab-codex-r{round_num + 1}",
+            }
+            state["phase"] = "codex"
+            save_state(state)
     else:
         result = {
             "action": "spawn",
@@ -415,6 +474,8 @@ def cmd_report_sub(agent, round_num, summary):
     # 只更新报告相关字段，保留状态机字段（state/round/consecutive_agreements 等）
     state["last_agent"] = normalized
     state["last_round"] = round_num
+    # P1-1: 报告完成后更新 phase，让 next-action 知道该 spawn 谁
+    state["phase"] = "claude" if normalized == "codex" else "codex"
     save_state(state)
 
     result = {"status": "ok", "saved_to": f"shared/output/{normalized}-r{round_num}.md"}
@@ -669,6 +730,17 @@ def build_parser():
     p_analyze = sub.add_parser("analyze", help="分析任务复杂度")
     p_analyze.add_argument("task", nargs="+", help="任务描述")
 
+    # P1-3: progress 子命令
+    p_progress = sub.add_parser("progress", help="更新进步追踪")
+    p_progress.add_argument("--collab", required=True, help="协作编号")
+    p_progress.add_argument("--date", required=True, help="日期")
+    p_progress.add_argument("--task", required=True, help="任务描述")
+    p_progress.add_argument("--rounds", required=True, help="轮次数")
+    p_progress.add_argument("--tokens", required=True, help="token 数量")
+    p_progress.add_argument("--quality", required=True, help="质量评估")
+    p_progress.add_argument("--lessons", required=True, help="经验教训")
+    p_progress.add_argument("--mode", required=True, help="协作模式")
+
     return parser
 
 
@@ -697,7 +769,7 @@ def show_help():
 === 输出管理 ===
   save <agent> <round>              保存 agent 输出（从 stdin 读取）
   design <agent>                    保存设计思路（从 stdin 读取）
-  report                            保存最终复盘报告（从 stdin 读取）
+  final-report                      保存最终复盘报告（从 stdin 读取）
 
 === 知识管理 ===
   status                            查看当前状态
@@ -709,7 +781,7 @@ def show_help():
 
 if __name__ == "__main__":
     # 先尝试 argparse 子命令
-    if len(sys.argv) >= 2 and sys.argv[1] in ("next-action", "report", "analyze"):
+    if len(sys.argv) >= 2 and sys.argv[1] in ("next-action", "report", "analyze", "progress"):
         parser = build_parser()
         args = parser.parse_args()
 
@@ -720,9 +792,11 @@ if __name__ == "__main__":
         elif args.command == "analyze":
             task_desc = " ".join(args.task)
             cmd_analyze(task_desc)
+        elif args.command == "progress":
+            update_progress(args.collab, args.date, args.task, args.rounds, args.tokens, args.quality, args.lessons, args.mode)
         sys.exit(0)
 
-    # 传统命令走原有逻辑
+    # 传统命令走原有逻辑 (legacy)
     if len(sys.argv) < 2 or sys.argv[1] in ("--help", "-h", "help"):
         show_help()
         sys.exit(0)
@@ -801,7 +875,7 @@ if __name__ == "__main__":
     elif cmd == "knowledge":
         list_knowledge()
 
-    elif cmd == "report":
+    elif cmd == "final-report":
         content = sys.stdin.read() if not sys.stdin.isatty() else ""
         if not content:
             print("❌ 未提供内容，请通过 stdin 传入")
