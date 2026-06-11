@@ -1,6 +1,8 @@
 {
-  "state": "idle",
+  "state": "analyzing",
   "round": 0,
   "max_rounds": 5,
-  "consecutive_agreements": 0
+  "consecutive_agreements": 0,
+  "last_agent": "codex",
+  "last_round": 0
 }

@@ -1,9 +1,9 @@
 {
   "complexity": "medium",
-  "mode": "expert-relay",
+  "mode": "turn-based",
   "reason": "关键词匹配: medium",
   "max_rounds": 1,
-  "task": "重构认证模块架构",
+  "task": "给项目加日志功能",
   "subtasks": [],
   "quality_gates": [
     "tests_pass",

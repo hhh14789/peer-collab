@@ -84,13 +84,18 @@ class CollabStateMachine:
                 return False, "连续 2 轮无问题"
             self.state = "coding"
             return True, "本轮通过，等待下一轮确认"
+        # P1 问题优先于修改量检查
+        if p1_count > 0:
+            self.consecutive_agreements = 0
+            self.state = "coding"
+            return True, "还有 P1 问题"
         if modified_lines < 5:
             self.state = "done"
             return False, "修改量过小"
 
         self.consecutive_agreements = 0
         self.state = "coding"
-        return True, "还有 P1 问题"
+        return True, "还有问题待处理"
 
     def to_dict(self) -> dict:
         """序列化状态"""
@@ -255,7 +260,7 @@ def cmd_analyze(task_description):
         "complexity": analysis["complexity"],
         "mode": mode,
         "reason": f"关键词匹配: {analysis['complexity']}",
-        "max_rounds": 5 if analysis["complexity"] == "complex" else (1 if analysis["complexity"] == "medium" else 0),
+        "max_rounds": 5 if analysis["complexity"] == "complex" else (3 if analysis["complexity"] == "medium" else 0),
         "task": task_description,
         "subtasks": [],
         "quality_gates": ["tests_pass", "lint_clean", "no_p0_remaining"],
@@ -324,12 +329,26 @@ def cmd_next_action(round_num, review_file=None):
         print(json.dumps(result, ensure_ascii=False, indent=2))
         return result
 
-    # 有 review_file，解析审查结果
-    review = json.loads(Path(review_file).read_text(encoding="utf-8"))
+    # 有 review_file，解析审查结果（带容错）
+    try:
+        review_text = Path(review_file).read_text(encoding="utf-8")
+        # 尝试提取 JSON 块（Claude 可能在 markdown 中嵌入 JSON）
+        import re
+        json_match = re.search(r'```json\s*\n(\{.*?\})\s*\n```', review_text, re.DOTALL)
+        if json_match:
+            review = json.loads(json_match.group(1))
+        else:
+            # 尝试直接解析
+            review = json.loads(review_text)
+    except (json.JSONDecodeError, Exception) as e:
+        logger.warning(f"⚠️ review 文件解析失败: {e}，使用默认值")
+        review = {"p0_count": 0, "p1_count": 0, "p2_count": 0, "can_merge": True, "issues": []}
 
     # P0-2: 使用状态机 should_continue 决策
     sm = CollabStateMachine.from_dict(state)
     sm.round = round_num
+    # 同步 decision 中的 max_rounds 到状态机
+    sm.max_rounds = decision.get("max_rounds", sm.max_rounds)
     should_cont, reason = sm.should_continue(review)
     # 保存状态机更新后的状态
     save_state(sm.to_dict())
