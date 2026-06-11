@@ -1,7 +1,5 @@
 {
-  "state": "done",
+  "state": "analyzing",
   "round": 0,
-  "max_rounds": 3,
-  "consecutive_agreements": 0,
-  "phase": "codex"
+  "max_rounds": 5
 }

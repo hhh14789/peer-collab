@@ -3,7 +3,7 @@
   "mode": "turn-based",
   "reason": "关键词匹配: medium",
   "max_rounds": 3,
-  "task": "给项目加日志功能",
+  "task": "测试任务",
   "subtasks": [],
   "quality_gates": [
     "tests_pass",

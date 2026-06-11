@@ -13,6 +13,9 @@
 ### 上轮审查反馈（如有）
 {context_from_previous_round}
 
+### 工作目录
+`cd shared/workspace/` 后开始工作
+
 ### 输出要求
 1. 修改 shared/workspace/ 下的代码文件
 2. 运行测试确认通过

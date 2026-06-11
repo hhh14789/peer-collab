@@ -44,11 +44,11 @@ python scripts/orchestrator.py report --agent codex-mimo --round-num 0 --summary
 # 4. spawn Claude 审查
 sessions_spawn(agentId="claude-code", task="...", label="collab-claude-r0")
 
-# 5. 从 Claude 输出中提取 JSON 元数据，保存到 shared/output/claude-r0.json
+# 5. 从 Claude 输出中提取 JSON 元数据，保存到 shared/output/claude-r0.md
 #    （Claude 会在审查末尾输出 JSON 格式的 p0_count/p1_count 等）
 
 # 6. 用 Claude 的审查结果决定下一步
-python scripts/orchestrator.py next-action --round-num 0 --review-file shared/output/claude-r0.json
+python scripts/orchestrator.py next-action --round-num 0 --review-file shared/output/claude-r0.md
 ```
 
 ### Step 3: 结束
