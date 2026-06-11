@@ -1,4 +1,6 @@
 {
-  "last_agent": "codex-mimo",
-  "last_round": 0
+  "state": "done",
+  "round": 1,
+  "max_rounds": 5,
+  "consecutive_agreements": 2
 }

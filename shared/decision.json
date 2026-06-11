@@ -1,9 +1,9 @@
 {
-  "complexity": "complex",
-  "mode": "expert-relay",
-  "reason": "关键词匹配: complex",
-  "max_rounds": 5,
-  "task": "实现一个分布式微服务架构的用户认证系统",
+  "complexity": "medium",
+  "mode": "turn-based",
+  "reason": "关键词匹配: medium",
+  "max_rounds": 1,
+  "task": "测试任务：添加用户认证功能",
   "subtasks": [],
   "quality_gates": [
     "tests_pass",

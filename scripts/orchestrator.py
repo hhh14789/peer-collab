@@ -23,6 +23,7 @@ OUTPUT = SHARED / "output"
 BACKUP = WORKSPACE / "backup"
 KNOWLEDGE = SHARED / "knowledge"
 MAX_ROUNDS = 5
+TEMPLATES = Path(__file__).parent.parent / "templates"
 
 
 # ─────────────────────────────────────────────
@@ -201,58 +202,46 @@ def load_decision() -> dict:
     return {}
 
 
+def format_review_for_context(review: dict) -> str:
+    """格式化审查结果为上下文文本"""
+    p0_items = review.get("p0", [])
+    p1_items = review.get("p1", [])
+    parts = []
+    if p0_items:
+        parts.append("### P0 问题\n" + "\n".join(f"- {item}" for item in p0_items))
+    if p1_items:
+        parts.append("### P1 问题\n" + "\n".join(f"- {item}" for item in p1_items))
+    return "\n\n".join(parts)
+
+
 def generate_codex_task(decision: dict, round_num: int, review: dict = None) -> str:
-    """生成 Codex 任务描述"""
-    task = decision.get("task", "")
-    if review and round_num > 0:
-        p0_items = review.get("p0", [])
-        p1_items = review.get("p1", [])
-        fix_desc = "\n".join(f"- {item}" for item in (p0_items + p1_items)[:10])
-        return f"""## 任务
-{task}
-
-## 第 {round_num} 轮修复
-请修复以下审查问题:
-{fix_desc}
-
-## 要求
-- 修复所有 P0 问题
-- 尽量修复 P1 问题
-- 保持代码风格一致"""
-    return f"""## 任务
-{task}
-
-## 第 {round_num} 轮实现
-请实现上述任务。"""
+    """生成 Codex 任务描述（从模板文件读取）"""
+    template = (TEMPLATES / "codex-implement-task.md").read_text(encoding="utf-8")
+    context = ""
+    if review:
+        context = format_review_for_context(review)
+    return template.format(
+        task_description=decision.get("task", ""),
+        context_from_previous_round=context,
+        round_number=round_num,
+    )
 
 
 def generate_design_task(decision: dict) -> str:
-    """生成设计阶段任务描述"""
-    task = decision.get("task", "")
-    return f"""## 任务
-{task}
-
-## 设计阶段
-请先进行架构设计，输出:
-1. 模块划分
-2. 接口定义
-3. 数据流设计
-4. 关键技术选型"""
+    """生成设计阶段任务描述（从模板文件读取）"""
+    template = (TEMPLATES / "expert-relay-design-task.md").read_text(encoding="utf-8")
+    return template.format(task_description=decision.get("task", ""))
 
 
 def generate_codex_fix_task(review: dict, round_num: int) -> str:
-    """生成修复任务描述（expert-relay 模式）"""
-    p0_items = review.get("p0", [])
-    p1_items = review.get("p1", [])
-    fix_desc = "\n".join(f"- {item}" for item in (p0_items + p1_items)[:10])
-    return f"""## 第 {round_num} 轮修复
-请修复以下审查问题:
-{fix_desc}
-
-## 要求
-- 修复所有 P0 问题
-- 尽量修复 P1 问题
-- 保持代码风格一致"""
+    """生成修复任务描述（expert-relay 模式，从模板文件读取）"""
+    template = (TEMPLATES / "codex-implement-task.md").read_text(encoding="utf-8")
+    context = format_review_for_context(review)
+    return template.format(
+        task_description="修复审查问题",
+        context_from_previous_round=context,
+        round_number=round_num,
+    )
 
 
 def cmd_analyze(task_description):
@@ -276,6 +265,22 @@ def cmd_analyze(task_description):
     decision_file = SHARED / "decision.json"
     decision_file.parent.mkdir(parents=True, exist_ok=True)
     decision_file.write_text(json.dumps(decision, ensure_ascii=False, indent=2), encoding="utf-8")
+
+    # P0-4: 自动生成 CONTEXT.md
+    SHARED.mkdir(parents=True, exist_ok=True)
+    context_content = f"""# 任务上下文
+
+## 任务描述
+{task_description}
+
+## 决策
+- 复杂度: {decision['complexity']}
+- 模式: {decision['mode']}
+- 最大轮次: {decision['max_rounds']}
+- 原因: {decision['reason']}
+"""
+    (SHARED / "CONTEXT.md").write_text(context_content, encoding="utf-8")
+    logger.info(f"📄 CONTEXT.md 已生成")
 
     print(json.dumps(decision, ensure_ascii=False, indent=2))
     logger.info(f"🔍 任务分析完成: complexity={analysis['complexity']}, mode={mode}")
@@ -312,17 +317,15 @@ def cmd_next_action(round_num, review_file=None):
 
     # 有 review_file，解析审查结果
     review = json.loads(Path(review_file).read_text(encoding="utf-8"))
-    p0_count = review.get("p0_count", 0)
-    p1_count = review.get("p1_count", 0)
 
-    # 决策逻辑
-    max_rounds = decision.get("max_rounds", 3)
-    if round_num >= max_rounds:
-        result = {"action": "done", "reason": f"达到最大轮次 {max_rounds}"}
-        print(json.dumps(result, ensure_ascii=False, indent=2))
-        return result
-    if p0_count == 0 and p1_count == 0:
-        result = {"action": "done", "reason": "无 P0/P1 问题"}
+    # P0-2: 使用状态机 should_continue 决策
+    sm = CollabStateMachine.from_dict(state)
+    sm.round = round_num
+    should_cont, reason = sm.should_continue(review)
+    # 保存状态机更新后的状态
+    save_state(sm.to_dict())
+    if not should_cont:
+        result = {"action": "done", "reason": reason}
         print(json.dumps(result, ensure_ascii=False, indent=2))
         return result
 
@@ -347,24 +350,36 @@ def cmd_next_action(round_num, review_file=None):
     return result
 
 
+def normalize_agent_name(agent: str) -> str:
+    """P0-1: 标准化 agent 名称，确保文件名与 generate_context 匹配"""
+    if "codex" in agent.lower():
+        return "codex"
+    if "claude" in agent.lower():
+        return "claude"
+    return agent
+
+
 def cmd_report_sub(agent, round_num, summary):
     """CLI: 记录子 agent 的执行结果"""
     state = load_state() or {}
     output_dir = SHARED / "output"
     output_dir.mkdir(parents=True, exist_ok=True)
 
+    # P0-1: 标准化 agent 名称
+    normalized = normalize_agent_name(agent)
+
     # 保存结果
-    out_file = output_dir / f"{agent}-r{round_num}.md"
+    out_file = output_dir / f"{normalized}-r{round_num}.md"
     out_file.write_text(summary, encoding="utf-8")
 
     # 更新状态
-    state["last_agent"] = agent
+    state["last_agent"] = normalized
     state["last_round"] = round_num
     save_state(state)
 
-    result = {"status": "ok", "saved_to": f"shared/output/{agent}-r{round_num}.md"}
+    result = {"status": "ok", "saved_to": f"shared/output/{normalized}-r{round_num}.md"}
     print(json.dumps(result, ensure_ascii=False, indent=2))
-    logger.info(f"📝 子 agent 结果已保存: {agent}-r{round_num}.md")
+    logger.info(f"📝 子 agent 结果已保存: {normalized}-r{round_num}.md (原始: {agent})")
     return result
 
 

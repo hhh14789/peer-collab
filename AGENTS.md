@@ -33,13 +33,13 @@ python scripts/orchestrator.py analyze "任务描述"
 ### Step 2: 执行循环
 ```bash
 # 获取下一步指令
-python scripts/orchestrator.py next-action --round 0
+python scripts/orchestrator.py next-action --round-num 0
 # 根据输出 spawn 子 agent
 sessions_spawn(agentId="codex-mimo", task="...", label="collab-codex-r0")
 # 记录结果
-python scripts/orchestrator.py report --agent codex --round 0 --summary "..."
+python scripts/orchestrator.py report --agent codex-mimo --round-num 0 --summary "..."
 # 再获取下一步
-python scripts/orchestrator.py next-action --round 0 --review shared/output/claude-r0.md
+python scripts/orchestrator.py next-action --round-num 0 --review-file shared/output/claude-r0.md
 ```
 
 ### Step 3: 结束
