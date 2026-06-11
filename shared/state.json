@@ -1,9 +1,7 @@
 {
-  "state": "analyzing",
-  "round": 0,
-  "max_rounds": 5,
+  "state": "coding",
+  "round": 3,
+  "max_rounds": 3,
   "consecutive_agreements": 0,
-  "last_agent": "codex",
-  "last_round": 0,
-  "phase": "codex"
+  "phase": "claude"
 }

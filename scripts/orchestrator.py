@@ -339,10 +339,11 @@ def cmd_next_action(round_num, review_file=None):
     # 如果没有 review_file，说明是首轮
     if not review_file:
         mode = decision.get("mode", "turn-based")
-        # 初始化状态机并保存，确保后续轮次能正确读取
+        # 初始化状态机并保存（合并，不覆盖 phase 等字段）
         sm = CollabStateMachine.from_dict(state)
         sm.round = round_num
-        save_state(sm.to_dict())
+        merged = {**state, **sm.to_dict()}
+        save_state(merged)
         if mode == "direct":
             result = {"action": "direct", "reason": "simple task"}
         elif mode == "expert-relay":
@@ -363,15 +364,13 @@ def cmd_next_action(round_num, review_file=None):
                     "label": f"collab-codex-r{round_num}",
                 }
             else:
-                # phase == "claude"，从 claude 审查开始（异常恢复场景）
+                # phase == "claude"，Claude 审查阶段
                 result = {
                     "action": "spawn",
                     "agent": "claude-code",
                     "task": generate_review_task(decision, round_num),
                     "label": f"collab-claude-r{round_num}",
                 }
-                state["phase"] = "codex"
-                save_state(state)
         print(json.dumps(result, ensure_ascii=False, indent=2))
         return result
 
@@ -398,11 +397,11 @@ def cmd_next_action(round_num, review_file=None):
     # 同步 decision 中的 max_rounds 到状态机
     sm.max_rounds = decision.get("max_rounds", sm.max_rounds)
     should_cont, reason = sm.should_continue(review)
-    # 保存状态机更新后的状态（保留 phase 字段）
-    new_state = sm.to_dict()
-    new_state["phase"] = state.get("phase", "codex")
-    save_state(new_state)
+    # 合并状态机更新到 state（避免后续 save_state 覆盖）
+    state.update(sm.to_dict())
+    state["phase"] = state.get("phase", "codex")
     if not should_cont:
+        save_state(state)
         result = {"action": "done", "reason": reason}
         print(json.dumps(result, ensure_ascii=False, indent=2))
         return result
@@ -417,28 +416,27 @@ def cmd_next_action(round_num, review_file=None):
             "label": f"collab-codex-r{round_num + 1}",
         }
     elif mode == "turn-based":
-        # P1-1: turn-based 模式根据 phase 决定 spawn 谁
-        phase = state.get("phase", "codex")
-        if phase == "codex":
-            # Codex 完成后，下一步是 Claude 审查
-            result = {
-                "action": "spawn",
-                "agent": "claude-code",
-                "task": generate_review_task(decision, round_num),
-                "label": f"collab-claude-r{round_num}",
-            }
-            state["phase"] = "claude"
-            save_state(state)
-        else:
-            # Claude 审查完成后，下一步是 Codex 修复
+        # review-file 路径：Claude 刚完成审查
+        p0 = review.get("p0_count", 0)
+        p1 = review.get("p1_count", 0)
+        if p0 > 0 or p1 > 0:
+            # 有问题，spawn Codex 修复
             result = {
                 "action": "spawn",
                 "agent": "codex-mimo",
                 "task": generate_codex_task(decision, round_num, review),
                 "label": f"collab-codex-r{round_num + 1}",
             }
+            state["phase"] = "claude"
+        else:
+            # 审查通过，spawn Claude 验证确认
+            result = {
+                "action": "spawn",
+                "agent": "claude-code",
+                "task": generate_review_task(decision, round_num + 1),
+                "label": f"collab-claude-r{round_num + 1}",
+            }
             state["phase"] = "codex"
-            save_state(state)
     else:
         result = {
             "action": "spawn",
@@ -447,6 +445,7 @@ def cmd_next_action(round_num, review_file=None):
             "label": f"collab-codex-r{round_num + 1}",
         }
 
+    save_state(state)
     print(json.dumps(result, ensure_ascii=False, indent=2))
     return result
 
