@@ -209,8 +209,20 @@ def load_decision() -> dict:
 
 def format_review_for_context(review: dict) -> str:
     """格式化审查结果为上下文文本"""
+    # 兼容两种 schema：
+    # 1. 旧版: {"p0": [...], "p1": [...]}
+    # 2. 模板版: {"p0_count": N, "issues": [...]}
     p0_items = review.get("p0", [])
     p1_items = review.get("p1", [])
+    
+    # 如果旧版字段为空，尝试从 issues 列表解析
+    if not p0_items and not p1_items:
+        issues = review.get("issues", [])
+        p0_count = review.get("p0_count", 0)
+        if issues:
+            p0_items = issues[:p0_count]
+            p1_items = issues[p0_count:]
+    
     parts = []
     if p0_items:
         parts.append("### P0 问题\n" + "\n".join(f"- {item}" for item in p0_items))
@@ -323,15 +335,15 @@ def cmd_next_action(round_num, review_file=None):
             result = {
                 "action": "spawn",
                 "agent": "codex-mimo",
-                "task": generate_codex_task(decision, 0),
-                "label": "collab-codex-r0",
+                "task": generate_codex_task(decision, round_num),
+                "label": f"collab-codex-r{round_num}",
             }
         print(json.dumps(result, ensure_ascii=False, indent=2))
         return result
 
     # 有 review_file，解析审查结果（带容错）
     try:
-        review_text = Path(review_file).read_text(encoding="utf-8")
+        review_text = Path(review_file).read_text(encoding="utf-8-sig")  # 自动处理 BOM
         # 尝试提取 JSON 块（Claude 可能在 markdown 中嵌入 JSON）
         import re
         json_match = re.search(r'```json\s*\n(\{.*?\})\s*\n```', review_text, re.DOTALL)
@@ -364,14 +376,14 @@ def cmd_next_action(round_num, review_file=None):
             "action": "spawn",
             "agent": "codex-mimo",
             "task": generate_codex_fix_task(review, round_num),
-            "label": f"collab-codex-r{round_num}",
+            "label": f"collab-codex-r{round_num + 1}",
         }
     else:
         result = {
             "action": "spawn",
             "agent": "codex-mimo",
             "task": generate_codex_task(decision, round_num, review),
-            "label": f"collab-codex-r{round_num}",
+            "label": f"collab-codex-r{round_num + 1}",
         }
 
     print(json.dumps(result, ensure_ascii=False, indent=2))

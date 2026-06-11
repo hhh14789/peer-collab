@@ -1,4 +1,4 @@
-## 任务：实现代码
+## 任务：实现代码 (轮次 {round_number})
 
 ### 必须读
 1. shared/CONTEXT.md — 任务描述和上下文
