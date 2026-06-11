@@ -398,8 +398,10 @@ def cmd_next_action(round_num, review_file=None):
     # 同步 decision 中的 max_rounds 到状态机
     sm.max_rounds = decision.get("max_rounds", sm.max_rounds)
     should_cont, reason = sm.should_continue(review)
-    # 保存状态机更新后的状态
-    save_state(sm.to_dict())
+    # 保存状态机更新后的状态（保留 phase 字段）
+    new_state = sm.to_dict()
+    new_state["phase"] = state.get("phase", "codex")
+    save_state(new_state)
     if not should_cont:
         result = {"action": "done", "reason": reason}
         print(json.dumps(result, ensure_ascii=False, indent=2))
