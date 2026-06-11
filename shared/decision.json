@@ -1,0 +1,13 @@
+{
+  "complexity": "complex",
+  "mode": "expert-relay",
+  "reason": "关键词匹配: complex",
+  "max_rounds": 5,
+  "task": "实现一个分布式微服务架构的用户认证系统",
+  "subtasks": [],
+  "quality_gates": [
+    "tests_pass",
+    "lint_clean",
+    "no_p0_remaining"
+  ]
+}
