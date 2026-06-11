@@ -229,7 +229,7 @@ def generate_codex_task(decision: dict, round_num: int, review: dict = None) -> 
 
 def generate_design_task(decision: dict) -> str:
     """生成设计阶段任务描述（从模板文件读取）"""
-    template = (TEMPLATES / "expert-relay-design-task.md").read_text(encoding="utf-8")
+    template = (TEMPLATES / "claude-design-task.md").read_text(encoding="utf-8")
     return template.format(task_description=decision.get("task", ""))
 
 
@@ -282,6 +282,11 @@ def cmd_analyze(task_description):
     (SHARED / "CONTEXT.md").write_text(context_content, encoding="utf-8")
     logger.info(f"📄 CONTEXT.md 已生成")
 
+    # 保存初始状态到 state.json
+    sm.state = "analyzing"
+    save_state(sm.to_dict())
+    logger.info(f"💾 初始状态已保存")
+
     print(json.dumps(decision, ensure_ascii=False, indent=2))
     logger.info(f"🔍 任务分析完成: complexity={analysis['complexity']}, mode={mode}")
     logger.info(f"💾 决策已保存到 {decision_file}")
@@ -296,6 +301,10 @@ def cmd_next_action(round_num, review_file=None):
     # 如果没有 review_file，说明是首轮
     if not review_file:
         mode = decision.get("mode", "turn-based")
+        # 初始化状态机并保存，确保后续轮次能正确读取
+        sm = CollabStateMachine.from_dict(state)
+        sm.round = round_num
+        save_state(sm.to_dict())
         if mode == "direct":
             result = {"action": "direct", "reason": "simple task"}
         elif mode == "expert-relay":
@@ -372,7 +381,7 @@ def cmd_report_sub(agent, round_num, summary):
     out_file = output_dir / f"{normalized}-r{round_num}.md"
     out_file.write_text(summary, encoding="utf-8")
 
-    # 更新状态
+    # 只更新报告相关字段，保留状态机字段（state/round/consecutive_agreements 等）
     state["last_agent"] = normalized
     state["last_round"] = round_num
     save_state(state)

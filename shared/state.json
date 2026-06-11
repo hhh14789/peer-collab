@@ -1,6 +1,6 @@
 {
-  "state": "done",
-  "round": 1,
+  "state": "idle",
+  "round": 0,
   "max_rounds": 5,
-  "consecutive_agreements": 2
+  "consecutive_agreements": 0
 }

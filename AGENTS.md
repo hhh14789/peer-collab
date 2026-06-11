@@ -32,14 +32,23 @@ python scripts/orchestrator.py analyze "任务描述"
 
 ### Step 2: 执行循环
 ```bash
-# 获取下一步指令
+# 1. 获取下一步指令
 python scripts/orchestrator.py next-action --round-num 0
-# 根据输出 spawn 子 agent
+
+# 2. 根据输出 spawn Codex
 sessions_spawn(agentId="codex-mimo", task="...", label="collab-codex-r0")
-# 记录结果
+
+# 3. 记录 Codex 结果（纯文本报告）
 python scripts/orchestrator.py report --agent codex-mimo --round-num 0 --summary "..."
-# 再获取下一步
-python scripts/orchestrator.py next-action --round-num 0 --review-file shared/output/claude-r0.md
+
+# 4. spawn Claude 审查
+sessions_spawn(agentId="claude-code", task="...", label="collab-claude-r0")
+
+# 5. 从 Claude 输出中提取 JSON 元数据，保存到 shared/output/claude-r0.json
+#    （Claude 会在审查末尾输出 JSON 格式的 p0_count/p1_count 等）
+
+# 6. 用 Claude 的审查结果决定下一步
+python scripts/orchestrator.py next-action --round-num 0 --review-file shared/output/claude-r0.json
 ```
 
 ### Step 3: 结束
