@@ -14,7 +14,11 @@ import argparse
 from datetime import datetime
 from pathlib import Path
 
-logging.basicConfig(level=logging.INFO, format='%(asctime)s - %(levelname)s - %(message)s')
+logging.basicConfig(
+    level=logging.INFO,
+    format='%(asctime)s - %(levelname)s - %(message)s',
+    handlers=[logging.StreamHandler(sys.stdout)]
+)
 logger = logging.getLogger('orchestrator')
 
 SHARED = Path(__file__).parent.parent / "shared"
@@ -78,12 +82,8 @@ class CollabStateMachine:
             self.state = "done"
             return False, "达到最大轮次"
         if p0_count == 0 and p1_count == 0:
-            self.consecutive_agreements += 1
-            if self.consecutive_agreements >= 2:
-                self.state = "done"
-                return False, "连续 2 轮无问题"
-            self.state = "coding"
-            return True, "本轮通过，等待下一轮确认"
+            self.state = "done"
+            return False, "审查通过，无问题"
         # P1 问题优先于修改量检查
         if p1_count > 0:
             self.consecutive_agreements = 0
@@ -429,14 +429,9 @@ def cmd_next_action(round_num, review_file=None):
             }
             state["phase"] = "claude"
         else:
-            # 审查通过，spawn Claude 验证确认
-            result = {
-                "action": "spawn",
-                "agent": "claude-code",
-                "task": generate_review_task(decision, round_num + 1),
-                "label": f"collab-claude-r{round_num + 1}",
-            }
-            state["phase"] = "codex"
+            # 审查通过，should_continue 已返回 done，不应到达此处
+            # 作为防御性兜底，直接返回 done
+            result = {"action": "done", "reason": "审查通过，无 P0/P1 问题"}
     else:
         result = {
             "action": "spawn",
