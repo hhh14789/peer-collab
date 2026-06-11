@@ -44,7 +44,7 @@ class CollabStateMachine:
         self.state = "idle"  # idle → analyzing → designing → coding → reviewing → done
         self.round = 0
         self.max_rounds = MAX_ROUNDS
-        self.consecutive_agreements = 0
+        # consecutive_agreements 已移除（死代码）
 
     def decide_mode(self, task_analysis: dict) -> str:
         """确定性模式选择"""
@@ -86,14 +86,12 @@ class CollabStateMachine:
             return False, "审查通过，无问题"
         # P1 问题优先于修改量检查
         if p1_count > 0:
-            self.consecutive_agreements = 0
             self.state = "coding"
             return True, "还有 P1 问题"
         if modified_lines < 5:
             self.state = "done"
             return False, "修改量过小"
 
-        self.consecutive_agreements = 0
         self.state = "coding"
         return True, "还有问题待处理"
 
@@ -103,7 +101,7 @@ class CollabStateMachine:
             "state": self.state,
             "round": self.round,
             "max_rounds": self.max_rounds,
-            "consecutive_agreements": self.consecutive_agreements,
+
         }
 
     @classmethod
@@ -113,7 +111,7 @@ class CollabStateMachine:
         sm.state = data.get("state", "idle")
         sm.round = data.get("round", 0)
         sm.max_rounds = data.get("max_rounds", MAX_ROUNDS)
-        sm.consecutive_agreements = data.get("consecutive_agreements", 0)
+
         return sm
 
 
