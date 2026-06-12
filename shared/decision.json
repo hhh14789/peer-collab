@@ -1,9 +1,9 @@
 {
   "complexity": "medium",
-  "mode": "turn-based",
+  "mode": "expert-relay",
   "reason": "关键词匹配: medium",
   "max_rounds": 3,
-  "task": "测试任务",
+  "task": "Xiaoru Chat 完整重构：分析现有代码结构，讨论并制定一个完整的重构方案。现有代码问题：1) 文件结构混乱 2) 职责不清晰 3) 没有模块化 4) 配置硬编码。需要：统一的架构设计、清晰的模块划分、可扩展的插件系统、完善的配置管理",
   "subtasks": [],
   "quality_gates": [
     "tests_pass",

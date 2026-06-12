@@ -17,6 +17,7 @@
 `cd shared/workspace/` 后开始工作
 
 ### 输出要求
-1. 修改 shared/workspace/ 下的代码文件
-2. 运行测试确认通过
-3. 报告修改了哪些文件、改了什么
+1. 先 `cd shared/workspace/` 再操作
+2. 修改 shared/workspace/ 下的代码文件
+3. 运行测试确认通过
+4. 报告修改了哪些文件、改了什么
